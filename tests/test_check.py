@@ -182,6 +182,31 @@ class Words(unittest.TestCase):
         self.assertEqual(cli("--words", FIXTURES / "nothing", FIXTURES / "natural.md").returncode, 2)
 
 
+class MailHeadings(unittest.TestCase):
+    def kinds(self, text, mail=False):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "x.md"
+            p.write_text(text, encoding="utf-8")
+            return Counter(x["pattern"] for x in check.read_text(p, mail=mail))
+
+    def test_mail_by_greeting(self):
+        text = "鈴木様\n\nお世話になっております。\n\n## 日程\n- **12月7日** キックオフ\n"
+        self.assertEqual(self.kinds(text)["メールに見出しと太字を付ける"], 2)
+
+    def test_address_line_only(self):
+        for head in ("## 想定するお客様", "参加：鈴木様"):
+            with self.subTest(head=head):
+                self.assertEqual(self.kinds(f"{head}\n\n## 次の手順\n\n**決めること**\n")["メールに見出しと太字を付ける"], 0)
+        for head in ("鈴木様", "株式会社サンプル 鈴木様", "平素より大変お世話になっております。", "お世話になります。"):
+            with self.subTest(head=head):
+                self.assertEqual(self.kinds(f"{head}\n\n## 日程\n")["メールに見出しと太字を付ける"], 1)
+
+    def test_quoted_greeting_is_not_mail(self):
+        text = "# 書き方\n\n## 残す定型\n\n「お世話になっております」は残す。\n"
+        self.assertEqual(self.kinds(text)["メールに見出しと太字を付ける"], 0)
+        self.assertEqual(self.kinds(text, mail=True)["メールに見出しと太字を付ける"], 2)
+
+
 class ExitCodes(unittest.TestCase):
     def test_fail_on_warn(self):
         self.assertEqual(cli("--fail-on-warn", FIXTURES / "smelly.md").returncode, 1)

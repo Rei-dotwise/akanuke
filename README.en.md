@@ -84,13 +84,13 @@ To use it on every request without naming it, add this line to instructions that
 
 Both scripts use only the Python 3.9+ standard library.
 
-- `scripts/check.py` lists candidate patterns in .md, .txt, and .pptx files. For .pptx it also counts shapes: thin vertical bars beside text, horizontal dividers, the number of fill colors, and text volume per slide. `--script` adds sentence-length and written-style checks for talk scripts. `--fail-on-warn` exits with 1 when any warning is found, for CI or git hooks.
+- `scripts/check.py` lists candidate patterns in .md, .txt, and .pptx files. For .pptx it also counts shapes: thin vertical bars beside text, horizontal dividers, the number of fill colors, and text volume per slide. `--script` adds sentence-length and written-style checks for talk scripts. `--mail` flags every Markdown heading and bold span as email formatting (.md and .txt only). It is applied automatically when one of the first five non-blank lines outside code blocks starts with 件名：, is an address line such as 鈴木様, or starts with a greeting such as お世話になっております or お世話になります. `--fail-on-warn` exits with 1 when any warning is found, for CI or git hooks.
 - `scripts/diff.py` compares the text before and after a rewrite and flags possible changes in meaning: numbers and their ranges, dates, weekdays, times, negation, stance words (request, proposal, decision, estimate, target), and condition words. It counts words across the whole document, so a clean result does not prove the meaning is unchanged.
 - Company word lists: put `.akanuke-words/allow.txt` (terms never flagged, such as product names) and `flag.txt` (terms always flagged, optionally `term<TAB>replacement`) in the folder where you run the command or any parent, or pass `--words <folder>`. check.py reads both; diff.py reads only `flag.txt` and flags terms that increased after the rewrite.
 
 ## Limitations
 
-The scripts only match fixed patterns. Line breaks, the meaning of colors, and the relationship between figures and text need a visual check. Testing so far covers Claude Code on macOS only. For `npx skills` and `gh skill`, only that the files are installed into a repository folder has been checked.
+The scripts only match fixed patterns. Line breaks, the meaning of colors, and the relationship between figures and text need a visual check. Email detection looks only at the first five lines; `__bold__` and underlined (Setext) headings are not detected. Testing so far covers Claude Code on macOS only. For `npx skills` and `gh skill`, only that the files are installed into a repository folder has been checked.
 
 ## License
 

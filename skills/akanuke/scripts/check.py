@@ -3,8 +3,11 @@
 
 標準ライブラリだけで動く。テキストは UTF-8（読めなければ CP932）で読む。
 検出は候補の提示で、直すかどうかは文脈で判断する。
-使い方: python3 check.py [--json] [--script] [--fail-on-warn] [--words <フォルダ>] <file> [<file> ...]
+使い方: python3 check.py [--json] [--script] [--mail] [--fail-on-warn] [--words <フォルダ>] <file> [<file> ...]
   --script: トークスクリプト・読み原稿として、1文の長さと書き言葉も数える（.md / .txt のみ）
+  --mail: メールとして、見出しと太字をすべて行ごとに挙げる（.md / .txt のみ）。空行とコードブロックを除いた
+    最初の5行に、「件名：」で始まる行、「鈴木様」のような宛名だけの行、「お世話になっております」
+    「お世話になります」で始まる挨拶のどれかがあれば、付けなくてもメールとみなす
   --fail-on-warn: 「警告」の候補が1件でもあれば終了コード1を返す（CI や Git のフック用）
   --words: 語の一覧のフォルダ。指定しなければ、作業フォルダから上へ .akanuke-words/ を探す
     allow.txt: 指摘しない語（製品名、社内の用語など）。1行に1語
@@ -77,6 +80,14 @@ BOLD_LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\*\*")
 STRIP_MD = re.compile(r"`[^`]*`")
 NUMBER_REPORT = re.compile(r"(?:[0-9][0-9,.]*|[一二三四五六七八九十百千]+)[^\s0-9、。]{1,3}$")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+# 空行とコードブロックを除いた最初の5行に、件名、宛名だけの行、「お世話に」の挨拶があればメールとみなす。
+# 宛名は記号やコロンを含まない短い行に限る（「## 想定するお客様」「参加：鈴木様」を外すため）
+MAIL_MARK = re.compile(
+    r"^\s*件名\s*[:：]"
+    r"|^\s*[^\s#:：|*\-][^#:：|*\-]{0,29}様[、,]?\s*$"
+    r"|^\s*(?:平素は|平素より)?(?:いつも)?(?:大変)?お世話にな(?:っております|っています|ります|りました)"
+)
+MAIL_HEAD = re.compile(r"^\s*#{1,6}\s+\S")
 
 
 WORDS = {"allow": [], "flag": [], "path": None}
@@ -129,7 +140,7 @@ def is_emphasis_kagi(line, m):
     return True
 
 
-def check_lines(items, script=False):
+def check_lines(items, script=False, mail=False):
     """items: [(場所, 行)] のリスト。反復の判定は items 全体（文書全体・デッキ全体）で行う。"""
     out = []
     repeats = {}
@@ -171,6 +182,8 @@ def check_lines(items, script=False):
                 out.append(finding("強調のためのカギカッコ", loc, shown, f"「{m.group(1)}」は引用か定義か", "情報"))
         if EMOJI_LEAD.match(raw):
             emoji_lines.append((loc, shown))
+        if mail and (MAIL_HEAD.match(raw) or BOLD.search(raw)):
+            out.append(finding("メールに見出しと太字を付ける", loc, shown, "メールソフトやチャットでは記号のまま見えるか、報告書のようになる"))
         if len(BOLD.findall(raw)) >= 3:
             out.append(finding("太字の乱発", loc, shown, "1行に太字が3か所以上"))
         if BOLD_LIST_ITEM.match(raw):
@@ -223,7 +236,7 @@ def check_script(items):
     return out
 
 
-def read_text(path, script=False):
+def read_text(path, script=False, mail=False):
     data = path.read_bytes()
     try:
         text = data.decode("utf-8-sig")
@@ -242,7 +255,9 @@ def read_text(path, script=False):
             items.append((f"L{i + 1}", ""))
             continue
         items.append((f"L{i + 1}", "" if in_code else line))
-    return check_lines(items, script)
+    head = [x for _, x in items if x.strip()][:5]
+    mail = mail or any(MAIL_MARK.search(x) for x in head)
+    return check_lines(items, script, mail)
 
 
 class NotADeck(Exception):
@@ -368,8 +383,8 @@ def read_pptx(path):
 
 
 def main(argv):
-    flags = ("--json", "--script", "--fail-on-warn")
-    as_json, script, fail = (x in argv for x in flags)
+    flags = ("--json", "--script", "--mail", "--fail-on-warn")
+    as_json, script, mail, fail = (x in argv for x in flags)
     files, words_dir = [], None
     it = iter(argv)
     for a in it:
@@ -392,7 +407,7 @@ def main(argv):
     for f in files:
         path = Path(f)
         try:
-            results[f] = read_pptx(path) if path.suffix.lower() == ".pptx" else read_text(path, script)
+            results[f] = read_pptx(path) if path.suffix.lower() == ".pptx" else read_text(path, script, mail)
         except FileNotFoundError:
             errors[f] = "ファイルがありません"
         except NotADeck as e:
